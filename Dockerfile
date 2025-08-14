@@ -1,21 +1,24 @@
-FROM debian:buster
+# Builder stage
+FROM public.ecr.aws/neato-base-images/golang:1.22.2-alpine as builder
 
-# Install updates, Certs, Golang
-RUN apt-get update && apt-get upgrade -y
-RUN apt-get install ca-certificates golang -y
+# Set the working directory
+WORKDIR /app
 
-# Configure Go
-ENV GOROOT /usr/lib/go
-ENV GOPATH /go
-ENV PATH /go/bin:$PATH
-RUN mkdir -p ${GOPATH}/src ${GOPATH}/bin
+# Copy the source code
+COPY src/ .
 
-# Binrecon Prep
-RUN mkdir ${GOPATH}/src/binrecon
-WORKDIR ${GOPATH}/src/binrecon
-COPY src ${GOPATH}/src/binrecon
-RUN go get -d -v ./...
-RUN go install .
+# Tidy and download dependencies
+RUN go mod init binrecon
+RUN go mod tidy
 
-# Run Binrecon
-CMD ["binrecon"]
+# Build the application
+RUN CGO_ENABLED=0 GOOS=linux go build -o /binrecon
+
+# Final stage
+FROM public.ecr.aws/docker/library/alpine:latest
+
+# Copy the binary from the builder stage
+COPY --from=builder /binrecon /binrecon
+
+# Command to run the application
+CMD ["/binrecon"]
